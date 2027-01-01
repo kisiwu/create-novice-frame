@@ -62,12 +62,12 @@ const TEMPLATES = [
                 display: 'Zod',
                 color: colors.blue
             },
-            /*
             {
                 name: 'typebox',
                 display: 'TypeBox',
                 color: colors.yellow
             },
+            /*
             {
                 name: 'vinejs',
                 display: 'VineJS',
