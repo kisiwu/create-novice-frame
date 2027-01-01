@@ -1,6 +1,6 @@
 {
   "name": "create-novice-frame",
-  "version": "0.3.9",
+  "version": "1.0.0-alpha.0",
   "type": "module",
   "description": "Create a new @novice1/frame project",
   "main": "index.js",
@@ -8,12 +8,12 @@
     "create-novice-frame": "index.js"
   },
   "dependencies": {
-    "@clack/prompts": "^0.10.1",
+    "@clack/prompts": "^1.9.1",
     "mri": "^1.2.0",
     "picocolors": "^1.1.1"
   },
   "engines": {
-    "node": "^18.0.0 || ^20.0.0 || >=22.0.0"
+    "node": "^20.0.0 || >=22.0.0"
   },
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"

@@ -13,11 +13,36 @@ import * as prompts from '@clack/prompts'
 import colors from 'picocolors'
 
 const argv = mri(process.argv.slice(2), {
-    alias: { h: 'help', t: 'template', d: 'description', a: 'author', l: 'license' },
+    alias: { h: 'help', t: 'template', m: 'module', d: 'description', a: 'author', l: 'license' },
     boolean: ['help', 'overwrite'],
-    string: ['template', 'description', 'author', 'license'],
+    string: ['template', 'module', 'validator', 'pkg-manager', 'description', 'author', 'license'],
 })
 const cwd = process.cwd()
+
+const VALID_PACKAGE_MANAGERS = [
+    'bun',
+    'npm',
+    'pnpm',
+    'yarn'
+]
+
+const MODULES_NAMES = [
+    'commonjs',
+    'esm'
+]
+
+const MODULES = [
+    {
+        name: 'esm',
+        display: 'ESM',
+        color: colors.green
+    },
+    {
+        name: 'commonjs',
+        display: 'CommonJS',
+        color: colors.yellow
+    }
+]
 
 const TEMPLATES_NAMES = [
     'basic',
@@ -30,8 +55,28 @@ const TEMPLATES = [
     {
         name: 'basic',
         display: 'Basic',
-        color: colors.yellow,
+        color: colors.blue,
+        validators: [
+            {
+                name: 'zod',
+                display: 'Zod',
+                color: colors.blue
+            },
+            /*
+            {
+                name: 'typebox',
+                display: 'TypeBox',
+                color: colors.yellow
+            },
+            {
+                name: 'vinejs',
+                display: 'VineJS',
+                color: colors.green
+            }
+            */
+        ]
     },
+    /*
     {
         name: 'curved',
         display: 'Curved',
@@ -46,7 +91,6 @@ const TEMPLATES = [
         name: 'advanced',
         display: 'Advanced',
         color: colors.blue,
-        logLevel: 4,
         validators: [
             {
                 name: 'ajv',
@@ -70,6 +114,7 @@ const TEMPLATES = [
             }
         ]
     }
+    */
 ]
 
 // prettier-ignore
@@ -83,14 +128,20 @@ const helpMessage = `\
     -a, --author NAME          author of package
     -d, --description TEXT     description of package
     -l, --license NAME         use a specific license
+    -m, --module NAME          use a specific module system (e.g., "commonjs" or "esm")
     -t, --template NAME        use a specific template
+        --validator NAME       use a specific validator (e.g., "zod", "typebox", "vinejs")
+        --pkg-manager NAME     use a specific package manager (e.g., "npm", "yarn", "pnpm", "bun")
     
   
   Available templates:
-  ${TEMPLATES[0].color(TEMPLATES[0].name)}
-  ${TEMPLATES[1].color(TEMPLATES[1].name)}
-  ${TEMPLATES[2].color(TEMPLATES[2].name)}
-  ${TEMPLATES[2].color(TEMPLATES[3].name)}`
+    ${TEMPLATES[0].color(TEMPLATES[0].name)}
+
+  Available package managers:
+    ${VALID_PACKAGE_MANAGERS[0]}
+    ${VALID_PACKAGE_MANAGERS[1]}
+    ${VALID_PACKAGE_MANAGERS[2]}
+    ${VALID_PACKAGE_MANAGERS[3]}`
 
 // prettier-ignore
 const gitignoreContent = `
@@ -238,6 +289,9 @@ async function init() {
     const argLicense = argv.license
     const argTemplate = argv.template
     const argOverwrite = argv.overwrite
+    const argModule = argv.module
+    const argValidator = argv.validator
+    const argPackageManager = argv['pkg-manager']
 
     const help = argv.help
     if (help) {
@@ -315,15 +369,23 @@ async function init() {
 
     // 4. Choose a template
     let template = argTemplate
+    let moduleName = argModule
     let templateObj;
-    let validator = ''
-    let logLevel = 2
+    let moduleObj;
+    let validator = argValidator || ''
     let hasInvalidArgTemplate = false
+    let hasInvalidArgModule = false
     if (argTemplate && !TEMPLATES_NAMES.includes(argTemplate)) {
         template = undefined
         hasInvalidArgTemplate = true
     } else {
         templateObj = TEMPLATES.find(t => t.name === template)
+    }
+    if (argModule && !MODULES_NAMES.includes(argModule)) {
+        moduleName = undefined
+        hasInvalidArgModule = true
+    } else {
+        moduleObj = MODULES.find(m => m.name === moduleName)
     }
 
     if (!templateObj) {
@@ -344,30 +406,96 @@ async function init() {
         template = templateObj.name
     }
 
-    if (typeof templateObj.logLevel === 'number') {
-        logLevel = templateObj.logLevel
-    }
-
-    if (templateObj.validators) {
-        const validatorObj = await prompts.select({
-            message: 'Select a schema validator:',
-            options: templateObj.validators.map((t) => {
-                const validatorColor = t.color
+    // 5. Choose a module system
+    if (!moduleObj) {
+        moduleObj = await prompts.select({
+            message: hasInvalidArgModule
+                ? `"${argModule}" isn't a valid module system. Please choose from below: `
+                : 'Select a module system:',
+            options: MODULES.map((m) => {
+                const moduleColor = m.color
                 return {
-                    label: validatorColor(t.display || t.name),
-                    value: t,
+                    label: moduleColor(m.display || m.name),
+                    value: m,
                 }
             }),
         })
-        if (prompts.isCancel(validatorObj)) return cancel()
+        if (prompts.isCancel(moduleObj)) return cancel()
 
-        validator = validatorObj.name
+        moduleName = moduleObj.name
+    }
+
+    // 6. Choose a validator
+    if (templateObj.validators && templateObj.validators.length > 0) {
+        let hasInvalidArgValidator = false;
+        if (!validator && templateObj.validators.length === 1) {
+            validator = templateObj.validators[0].name
+        }
+        if (argValidator && !templateObj.validators.some(v => v.name === argValidator)) {
+            hasInvalidArgValidator = true
+            validator = ''
+        }
+        if(!validator) {
+            const validatorObj = await prompts.select({
+                message: hasInvalidArgValidator
+                    ? `"${argValidator}" isn't a valid validator. Please choose from below: `
+                    : 'Select a schema validator:',
+                options: templateObj.validators.map((t) => {
+                    const validatorColor = t.color
+                    return {
+                        label: validatorColor(t.display || t.name),
+                        value: t,
+                    }
+                }),
+            })
+            if (prompts.isCancel(validatorObj)) return cancel()
+
+            validator = validatorObj.name
+        }
+    } else {
+        validator = ''
+    }
+
+    // 7. Choose a package manager
+    let pkgManager = pkgInfo ? pkgInfo.name : 'npm'
+    if (argPackageManager) {
+        if (!VALID_PACKAGE_MANAGERS.includes(argPackageManager)) {
+            pkgManager = await prompts.select({
+                message: `"${argPackageManager}" isn't a valid package manager. Please choose from below: `,
+                options: VALID_PACKAGE_MANAGERS.map((pm) => {
+                    return {
+                        label: pm,
+                        value: pm,
+                    }
+                }),
+            })
+            if (prompts.isCancel(pkgManager)) return cancel()
+        } else {
+            pkgManager = argPackageManager
+        }
+    } else {
+        const installedPackageManagers = [];
+        for (const pm of VALID_PACKAGE_MANAGERS) {
+            if (!await executeCommand(`${pm} --version`)) {
+                installedPackageManagers.push(pm)
+            }
+        }
+        if (installedPackageManagers.length > 1) {
+            pkgManager = await prompts.select({
+                message: 'Select a package manager:',
+                options: installedPackageManagers.map((pm) => {
+                    return {
+                        label: pm,
+                        value: pm,
+                    }
+                }),
+            })
+            if (prompts.isCancel(pkgManager)) return cancel()
+        }
     }
 
     const root = path.join(cwd, targetDir)
     fs.mkdirSync(root, { recursive: true })
-
-    const pkgManager = pkgInfo ? pkgInfo.name : 'npm'
 
     prompts.log.step(`Scaffolding project in ${root}...`)
 
@@ -376,6 +504,7 @@ async function init() {
         '..',
         'templates',
         `${template}`,
+        `${moduleName}`
     )
 
     // copy template files
@@ -392,84 +521,65 @@ async function init() {
     // create package.json
     const packageJsonContent = {
         "name": `${packageName}`,
-        "version": "1.0.0",
+        "version": "0.0.1",
         "description": `${argDescription || ''}`,
         "author": `${argAuthor || ''}`,
         "license": `${argLicense || 'UNLICENSED'}`,
         "private": true,
+        "type": "module",
         "scripts": {
-            "build": "tsc",
-            "dev": "nodemon",
-            "lint": "eslint .",
-            "start": "node dist/index.js",
-            "test": "echo \"Error: no test specified\" && exit 1"
+            "build": "tsc -p tsconfig.build.json",
+            "check": "tsc --noEmit",
+            "dev": "tsx --watch src/main.ts",
+            "start": "node dist/main.js"
         },
         "dependencies": {}
     };
-    if (template === 'wide' ||  template === 'advanced') {
-        packageJsonContent.scripts['test'] = 'kaukau -r ts-node/register -f src --ext .spec.ts'
-        packageJsonContent.scripts['test:e2e'] = 'kaukau --require ts-node/register --config test/kaukau-e2e.mjs'
+    // add test scripts to package.json
+    packageJsonContent.scripts['test'] = 'vitest run'
+    packageJsonContent.scripts['test:watch'] = 'vitest'
+    if (moduleName !== 'esm') {
+        delete packageJsonContent.type
     }
+
     fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(packageJsonContent, null, '    '));
 
     // create config files
-    let dotenvContent = 'PORT=8080\n'
-    if (template != 'basic') {
-        dotenvContent += `LOG_LEVEL=${logLevel}\n`
-        dotenvContent += 'LOG_DEBUG=\n'
-    }
-    fs.writeFileSync(path.join(root, '.env'), dotenvContent);
     fs.writeFileSync(path.join(root, '.gitignore'), gitignoreContent);
-    fs.writeFileSync(path.join(root, 'nodemon.json'), JSON.stringify({
-        "watch": [
-            "src",
-            ".env",
-            ".env.development.local"
-        ],
-        "ext": "ts,json",
-        "ignore": [
-            "src/**/*.spec.ts"
-        ],
-        "exec": "dotenvx run -- ts-node ./src/index.ts"
-    }, null, '    '));
 
     // install dependencies
     let addPkgsCommand = ''
     switch (pkgManager) {
+        case 'bun':
+        case 'pnpm':
         case 'yarn':
-            addPkgsCommand = 'yarn add'
+            addPkgsCommand = `${pkgManager} add`
             break
         default:
             addPkgsCommand += `${pkgManager} i`
             break
     }
-    let installCommands = `cd ${root} && \
-    ${addPkgsCommand} @dotenvx/dotenvx @novice1/api-doc-generator @novice1/frame @novice1/logger @novice1/routing tslib && \
-    ${addPkgsCommand} -D @eslint/eslintrc @eslint/js @stylistic/eslint-plugin @types/cors @types/express @types/node @typescript-eslint/eslint-plugin @typescript-eslint/parser eslint@9 globals nodemon ts-node typescript typescript-eslint`;
+    let addDepsCommand = `${addPkgsCommand} @novice1/frame@0.5.0-beta.8 @novice1/controller @novice1/routing @standard-schema/spec express`
+    let addDevDepsCommand = `${addPkgsCommand} -D @types/node @types/supertest supertest tsx typescript vitest`
     if (validator === 'zod') {
-        installCommands += ` && \
-        ${addPkgsCommand} zod @novice1/api-doc-zod-helper @novice1/validator-zod`
+        addDepsCommand += ` zod @novice1/api-doc-zod-helper`
     } else if (validator === 'typebox') {
-        installCommands += ` && \
-        ${addPkgsCommand} @sinclair/typebox @novice1/api-doc-json-helper @novice1/validator-typebox`
-    } else if (validator === 'ajv') {
-        installCommands += ` && \
-        ${addPkgsCommand} ajv @novice1/api-doc-json-helper @novice1/validator-json`
-    } else {
-        installCommands += ` && \
-        ${addPkgsCommand} joi @novice1/validator-joi`
+        addDepsCommand += ` typebox @novice1/validator-typebox`
+    } else if (validator === 'vinejs') {
+        addDepsCommand += ` @vinejs/vine @novice1/api-doc-json-helper`
     }
-    if (template === 'wide' || template === 'advanced') {
-        installCommands += ` && \
-        ${addPkgsCommand} -D @types/chai @types/mocha @types/supertest @types/swagger-ui-express chai eslint-plugin-mocha kaukau supertest`
+    if (pkgManager === 'pnpm') {
+        addDepsCommand += ' --ignore-scripts'
+        addDevDepsCommand += ' --ignore-scripts'
+    }
+    let installCommands = `cd ${root} && \
+    ${addDepsCommand} && \
+    ${addDevDepsCommand}`;
+    if (pkgManager === 'pnpm') {
+        installCommands += ` && ${pkgManager} approve-builds`
     }
     
-    const error = await new Promise((res) => {
-        cp_exec(installCommands, (err) => {
-            res(err)
-        })
-    }) 
-
+    const error = await executeCommand(installCommands)
     if (error) {
         throw error
     }
@@ -482,14 +592,29 @@ async function init() {
             }`
     }
     switch (pkgManager) {
+        case 'bun':
+        case 'pnpm':
         case 'yarn':
-            doneMessage += '\n  yarn dev'
+            doneMessage += `\n  ${pkgManager} dev`
             break
         default:
             doneMessage += `\n  ${pkgManager} run dev`
             break
     }
     prompts.outro(doneMessage)
+}
+
+/**
+ * 
+ * @param {string} str the command
+ * @returns 
+ */
+function executeCommand(str) {
+    return new Promise((res) => {
+        cp_exec(str, (err) => {
+            res(err)
+        })
+    })
 }
 
 /**
