@@ -45,16 +45,13 @@ const MODULES = [
 ]
 
 const TEMPLATES_NAMES = [
-    'basic',
-    'curved',
-    'wide',
-    'advanced'
+    'minimal',
 ]
 
 const TEMPLATES = [
     {
-        name: 'basic',
-        display: 'Basic',
+        name: 'minimal',
+        display: 'Minimal',
         color: colors.blue,
         validators: [
             {
