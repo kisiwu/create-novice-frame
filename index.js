@@ -557,7 +557,7 @@ async function init() {
             addPkgsCommand += `${pkgManager} i`
             break
     }
-    let addDepsCommand = `${addPkgsCommand} @novice1/frame@0.5.0-beta.8 @novice1/controller @novice1/routing @standard-schema/spec express`
+    let addDepsCommand = `${addPkgsCommand} @novice1/frame@0.5.0-beta.11 @novice1/controller @novice1/routing @standard-schema/spec express`
     let addDevDepsCommand = `${addPkgsCommand} -D @types/node @types/supertest supertest tsx typescript vitest`
     if (validator === 'zod') {
         addDepsCommand += ` zod @novice1/api-doc-zod-helper`
