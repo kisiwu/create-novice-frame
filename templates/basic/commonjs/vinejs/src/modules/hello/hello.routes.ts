@@ -13,6 +13,6 @@ export const helloRouter = createTypedRouter()
       },
       responses: defineResponses([200, getHelloResponse, true]),
     },
-    ({ validated }) => `Hello ${validated().query.name ?? "World"}!`,
+    ({ validated }) => `Hello ${validated().query.name || "World"}!`,
   )
   .getRouter();
