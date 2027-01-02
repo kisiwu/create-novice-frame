@@ -6,6 +6,7 @@ describe("GET /hello", () => {
   let app: Frame;
   beforeEach(async () => {
     app = new Frame({
+      docs: { disabled: true },
       routers: [helloRouter],
     });
     app.build();

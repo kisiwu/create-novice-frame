@@ -67,13 +67,11 @@ const TEMPLATES = [
                 display: 'TypeBox',
                 color: colors.yellow
             },
-            /*
             {
                 name: 'vinejs',
                 display: 'VineJS',
                 color: colors.green
             }
-            */
         ]
     },
     /*
